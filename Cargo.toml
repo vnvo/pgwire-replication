@@ -54,8 +54,10 @@ anyhow = "1"
 tracing = "0.1"
 
 # Optional TLS
-rustls = { version = "0.23", features = ["ring"], optional = true }
-tokio-rustls = { version = "0.26", optional = true }
+# Default features off: the crate installs the ring provider itself (src/tls/rustls.rs),
+# so rustls's default aws-lc-rs backend would only add a C/cmake build dependency.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"], optional = true }
 webpki-roots = { version = "0.26", optional = true }
 
 # Optional auth
