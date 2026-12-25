@@ -61,16 +61,28 @@ impl SslMode {
 }
 
 /// TLS/SSL configuration for PostgreSQL connections.
+///
+/// Build it with the constructors (`disabled`, `require`, `verify_ca`,
+/// `verify_full`) and the `with_*` methods; new fields can be added in a
+/// minor release.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TlsConfig {
     /// SSL mode controlling connection security level.
     pub mode: SslMode,
 
     /// Path to PEM file containing trusted CA certificates.
     ///
-    /// If `None` and verification is enabled (`VerifyCa`/`VerifyFull`),
-    /// the Mozilla root certificates (webpki-roots) are used.
+    /// If neither this nor `ca_pem` is set and verification is enabled
+    /// (`VerifyCa`/`VerifyFull`), the Mozilla root certificates
+    /// (webpki-roots) are used.
     pub ca_pem_path: Option<PathBuf>,
+
+    /// Trusted CA certificates as PEM text, in place of `ca_pem_path`: for
+    /// roots the application already holds in memory (for example the
+    /// system store merged with its own CA file). Setting both
+    /// `ca_pem_path` and `ca_pem` is a configuration error.
+    pub ca_pem: Option<Vec<u8>>,
 
     /// Override SNI hostname sent during TLS handshake.
     ///
@@ -172,6 +184,22 @@ impl TlsConfig {
             ca_pem_path: ca_path,
             ..Default::default()
         }
+    }
+
+    /// Trust the CA certificates in `pem` (PEM text) instead of a CA file
+    /// or the Mozilla roots.
+    ///
+    /// # Example
+    /// ```
+    /// use pgwire_replication::config::TlsConfig;
+    ///
+    /// let roots = std::fs::read("/etc/ssl/certs/ca-certificates.crt").unwrap_or_default();
+    /// let tls = TlsConfig::verify_full(None).with_ca_pem(roots);
+    /// assert!(tls.ca_pem.is_some());
+    /// ```
+    pub fn with_ca_pem(mut self, pem: impl Into<Vec<u8>>) -> Self {
+        self.ca_pem = Some(pem.into());
+        self
     }
 
     /// Set SNI hostname override.

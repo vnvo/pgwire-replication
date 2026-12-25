@@ -6,7 +6,7 @@
 mod common;
 
 use pgwire_replication::{
-    client::ReplicationEvent, ReplicationClient, ReplicationConfig, SslMode, TlsConfig,
+    client::ReplicationEvent, ReplicationClient, ReplicationConfig, TlsConfig,
 };
 use std::path::PathBuf;
 
@@ -37,13 +37,7 @@ pub async fn main() -> anyhow::Result<()> {
 
     let cfg = ReplicationConfig::new(host, user, password, database, slot, publication)
         .with_port(port)
-        .with_tls(TlsConfig {
-            mode: SslMode::VerifyFull,
-            ca_pem_path: Some(ca_pem_path),
-            sni_hostname: Some(sni_hostname),
-            client_cert_pem_path: None,
-            client_key_pem_path: None,
-        })
+        .with_tls(TlsConfig::verify_full(Some(ca_pem_path)).with_sni_hostname(sni_hostname))
         .with_start_lsn(start_lsn)
         .with_status_interval(std::time::Duration::from_secs(1))
         .with_wakeup_interval(std::time::Duration::from_secs(30))

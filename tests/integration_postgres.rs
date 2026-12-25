@@ -1665,6 +1665,32 @@ async fn postgres_replication_tls() -> Result<()> {
     repl.stop();
     let _ = repl.join().await;
 
+    // The same CA as PEM text (`ca_pem`) instead of a file.
+    let config = ReplicationConfig::new(
+        "127.0.0.1",
+        "postgres",
+        "postgres",
+        "postgres",
+        "slot_tls",
+        "pub_tls",
+    )
+    .with_port(host_port)
+    .with_tls(TlsConfig::verify_ca(None).with_ca_pem(std::fs::read(&ca_cert)?))
+    .with_start_lsn(wal_end)
+    .with_status_interval(Duration::from_secs(1))
+    .with_wakeup_interval(Duration::from_secs(15))
+    .with_buffer_size(1024);
+    let mut repl = ReplicationClient::connect(config)
+        .await
+        .context("connect with TLS, CA as PEM text")?;
+    client
+        .execute("INSERT INTO t(id, v) VALUES (2, 'tls_ca_pem')", &[])
+        .await?;
+    let (_, data, _) = recv_until_xlog(&mut repl, Duration::from_secs(10)).await?;
+    anyhow::ensure!(!data.is_empty(), "expected payload over TLS with ca_pem");
+    repl.stop();
+    let _ = repl.join().await;
+
     info!("TLS connection test completed successfully");
     Ok(())
 }
