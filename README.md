@@ -27,14 +27,14 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-pgwire-replication = "0.5.0"
+pgwire-replication = "0.6.0"
 ```
 
 Or with specific features:
 
 ```toml
 [dependencies]
-pgwire-replication = { version = "0.5.0", default-features = false, features = ["tls-rustls"] }
+pgwire-replication = { version = "0.6.0", default-features = false, features = ["tls-rustls"] }
 ```
 
 ## Requirements
