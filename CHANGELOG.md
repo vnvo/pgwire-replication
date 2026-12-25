@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.6.0] - 2026-12-25
+
 ### Breaking changes
 - `TlsConfig` is now `#[non_exhaustive]`: build it with `disabled()`, `require()`, `verify_ca()`, `verify_full()` and the `with_*` methods instead of a struct literal. New fields can then be added in a minor release.
 - New `TlsConfig::ca_pem` field (see Added).
@@ -188,7 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Fuzz testing for pgwire framing
 
 
-[Unreleased]: https://github.com/vnvo/pgwire-replication/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/vnvo/pgwire-replication/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/vnvo/pgwire-replication/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/vnvo/pgwire-replication/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/vnvo/pgwire-replication/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/vnvo/pgwire-replication/compare/v0.3.2...v0.4.0
