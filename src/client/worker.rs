@@ -524,22 +524,16 @@ impl WorkerState {
                     self.metrics.record_keepalive_reply();
                 }
 
-                if self
-                    .send_event_backpressured(
-                        stream,
-                        Ok(ReplicationEvent::KeepAlive {
-                            wal_end,
-                            reply_requested,
-                            server_time_micros,
-                        }),
-                        last_status_sent,
-                    )
-                    .await?
-                {
-                    return Ok(true);
-                }
-
-                Ok(false)
+                self.send_event_backpressured(
+                    stream,
+                    Ok(ReplicationEvent::KeepAlive {
+                        wal_end,
+                        reply_requested,
+                        server_time_micros,
+                    }),
+                    last_status_sent,
+                )
+                .await
             }
             ReplicationCopyData::XLogData {
                 wal_start,
@@ -623,23 +617,17 @@ impl WorkerState {
                     }
                 }
 
-                if self
-                    .send_event_backpressured(
-                        stream,
-                        Ok(ReplicationEvent::XLogData {
-                            wal_start,
-                            wal_end,
-                            server_time_micros,
-                            data,
-                        }),
-                        last_status_sent,
-                    )
-                    .await?
-                {
-                    return Ok(true);
-                }
-
-                Ok(false)
+                self.send_event_backpressured(
+                    stream,
+                    Ok(ReplicationEvent::XLogData {
+                        wal_start,
+                        wal_end,
+                        server_time_micros,
+                        data,
+                    }),
+                    last_status_sent,
+                )
+                .await
             }
         }
     }
