@@ -170,7 +170,7 @@ pub async fn maybe_upgrade_to_tls(
 
     // Install crypto provider (required for rustls 0.23+)
     // This is idempotent - safe to call multiple times
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = ring_provider().install_default();
 
     // PostgreSQL TLS negotiation: send SSLRequest, expect 'S' or 'N'
     write_ssl_request(&mut tcp).await?;
@@ -210,6 +210,21 @@ pub async fn maybe_upgrade_to_tls(
 }
 
 /// Build rustls ClientConfig based on TLS settings.
+/// rustls' ring provider. Deprecated in rustls 0.23.48 only because ring has
+/// no post-quantum key exchange; this crate keeps ring as its backend.
+#[allow(deprecated)]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+/// The process's default crypto provider (installed by
+/// [`maybe_upgrade_to_tls`] when none was), else ring.
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(ring_provider()))
+}
+
 fn build_rustls_config(
     tls: &TlsConfig,
     verify_chain: bool,
@@ -240,7 +255,11 @@ fn build_rustls_config(
     let roots_arc = Arc::new(roots.clone());
 
     // ---- Base config builder ----
-    let builder = ClientConfig::builder().with_root_certificates(roots);
+    let provider = crypto_provider();
+    let builder = ClientConfig::builder_with_provider(Arc::clone(&provider))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| PgWireError::Tls(format!("TLS config error: protocol versions: {e}")))?
+        .with_root_certificates(roots);
 
     // ---- Client authentication (mTLS) ----
     let mut cfg: ClientConfig = if has_cert {
@@ -269,9 +288,10 @@ fn build_rustls_config(
 
     if verify_chain && !verify_hostname {
         // VerifyCa: verify certificate chain but ignore hostname mismatch
-        let inner = rustls::client::WebPkiServerVerifier::builder(roots_arc)
-            .build()
-            .map_err(|e| PgWireError::Tls(format!("TLS config error: build verifier: {e}")))?;
+        let inner =
+            rustls::client::WebPkiServerVerifier::builder_with_provider(roots_arc, provider)
+                .build()
+                .map_err(|e| PgWireError::Tls(format!("TLS config error: build verifier: {e}")))?;
 
         cfg.dangerous()
             .set_certificate_verifier(Arc::new(VerifyChainOnly { inner }));
