@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Breaking changes
+- `TlsConfig` is now `#[non_exhaustive]`: build it with `disabled()`, `require()`, `verify_ca()`, `verify_full()` and the `with_*` methods instead of a struct literal. New fields can then be added in a minor release.
+- New `TlsConfig::ca_pem` field (see Added).
+
+### Added
+- **CA certificates as PEM text**: `TlsConfig::ca_pem` / `with_ca_pem()` take the trusted CA certificates as PEM bytes instead of a file, for roots the application already holds in memory (for example the system store merged with its own CA file). Before, without `ca_pem_path` the Mozilla roots were the only choice. Setting both `ca_pem_path` and `ca_pem` is a configuration error.
+
 ---
 
 ## [0.5.0] - 2026-10-19

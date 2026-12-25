@@ -5,7 +5,7 @@
 #[path = "support/common.rs"]
 mod common;
 use pgwire_replication::{
-    client::ReplicationEvent, ReplicationClient, ReplicationConfig, SslMode, TlsConfig,
+    client::ReplicationEvent, ReplicationClient, ReplicationConfig, TlsConfig,
 };
 use std::path::PathBuf;
 
@@ -60,13 +60,11 @@ pub async fn main() -> anyhow::Result<()> {
         publication,
     )
     .with_port(port)
-    .with_tls(TlsConfig {
-        mode: SslMode::VerifyFull,
-        ca_pem_path: Some(ca_pem),
-        sni_hostname: Some(sni),
-        client_cert_pem_path: Some(client_cert),
-        client_key_pem_path: Some(client_key),
-    })
+    .with_tls(
+        TlsConfig::verify_full(Some(ca_pem))
+            .with_sni_hostname(sni)
+            .with_client_cert(client_cert, client_key),
+    )
     .with_start_lsn(start_lsn)
     .with_status_interval(std::time::Duration::from_secs(1))
     .with_wakeup_interval(std::time::Duration::from_secs(30))

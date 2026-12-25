@@ -301,41 +301,58 @@ fn build_rustls_config(
     Ok(cfg)
 }
 
-/// Build root certificate store from config or system defaults.
+/// Build root certificate store from config or system defaults: the CA
+/// file, the CA PEM text, or the Mozilla roots.
 fn build_root_store(tls: &TlsConfig) -> Result<RootCertStore> {
+    use rustls::pki_types::pem::PemObject;
     use rustls::pki_types::CertificateDer;
 
     let mut roots = RootCertStore::empty();
 
-    if let Some(path) = &tls.ca_pem_path {
-        // Load custom CA certificates
-        use rustls::pki_types::pem::PemObject;
+    let (certs, source): (Vec<CertificateDer<'static>>, String) =
+        match (&tls.ca_pem_path, &tls.ca_pem) {
+            (Some(_), Some(_)) => {
+                return Err(PgWireError::Tls(
+                    "TLS config error: set ca_pem_path or ca_pem, not both".into(),
+                ));
+            }
+            (Some(path), None) => {
+                let certs = CertificateDer::pem_file_iter(path)
+                    .map_err(|e| {
+                        PgWireError::Tls(format!(
+                            "TLS config error: failed to open CA PEM '{}': {e}",
+                            path.display()
+                        ))
+                    })?
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .map_err(|e| {
+                        PgWireError::Tls(format!(
+                            "TLS config error: failed to parse CA PEM '{}': {e}",
+                            path.display()
+                        ))
+                    })?;
+                (certs, format!("'{}'", path.display()))
+            }
+            (None, Some(pem)) => {
+                let certs = CertificateDer::pem_slice_iter(pem)
+                    .collect::<std::result::Result<Vec<_>, _>>()
+                    .map_err(|e| {
+                        PgWireError::Tls(format!("TLS config error: failed to parse ca_pem: {e}"))
+                    })?;
+                (certs, "ca_pem".to_string())
+            }
+            (None, None) => {
+                // Use Mozilla's root certificates (webpki-roots)
+                roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+                return Ok(roots);
+            }
+        };
 
-        let certs: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(path)
-            .map_err(|e| {
-                PgWireError::Tls(format!(
-                    "TLS config error: failed to open CA PEM '{}': {e}",
-                    path.display()
-                ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(|e| {
-                PgWireError::Tls(format!(
-                    "TLS config error: failed to parse CA PEM '{}': {e}",
-                    path.display()
-                ))
-            })?;
-
-        let (added, _ignored) = roots.add_parsable_certificates(certs);
-        if added == 0 {
-            return Err(PgWireError::Tls(format!(
-                "TLS config error: no valid CA certificates found in '{}'",
-                path.display()
-            )));
-        }
-    } else {
-        // Use Mozilla's root certificates (webpki-roots)
-        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let (added, _ignored) = roots.add_parsable_certificates(certs);
+    if added == 0 {
+        return Err(PgWireError::Tls(format!(
+            "TLS config error: no valid CA certificates found in {source}"
+        )));
     }
 
     Ok(roots)
@@ -573,6 +590,38 @@ mod tests {
 
         let err = build_root_store(&tls).unwrap_err().to_string();
         assert!(err.contains("no valid CA certificates"));
+    }
+
+    #[test]
+    fn ca_pem_text_supplies_the_roots() {
+        let pem = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/test_cert.pem"
+        ))
+        .unwrap();
+        let tls = TlsConfig::verify_full(None).with_ca_pem(pem);
+        let roots = build_root_store(&tls).unwrap();
+        assert_eq!(
+            roots.len(),
+            1,
+            "only the given certificate, not the Mozilla roots"
+        );
+    }
+
+    #[test]
+    fn empty_or_invalid_ca_pem_gives_clear_error() {
+        for pem in [&b""[..], b"not a PEM"] {
+            let tls = TlsConfig::verify_full(None).with_ca_pem(pem);
+            let err = build_root_store(&tls).unwrap_err().to_string();
+            assert!(err.contains("ca_pem"), "{err}");
+        }
+    }
+
+    #[test]
+    fn ca_pem_and_ca_pem_path_together_are_refused() {
+        let tls = TlsConfig::verify_full(Some("/ca.pem".into())).with_ca_pem(&b"x"[..]);
+        let err = build_root_store(&tls).unwrap_err().to_string();
+        assert!(err.contains("not both"), "{err}");
     }
 
     #[test]
